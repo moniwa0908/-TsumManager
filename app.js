@@ -65,7 +65,7 @@ const norm=t=>({
   requiredVerified:!!t.requiredVerified,requiredSource:String(t.requiredSource||""),
   skillGrowth:Array.isArray(t.skillGrowth)?t.skillGrowth.map(x=>Math.max(0,Number(x)||0)):[],
   maxSkillLevel:Math.max(1,Number(t.maxSkillLevel||((Array.isArray(t.skillGrowth)?t.skillGrowth.length:5)+1))),
-  skillGrowthVerified:!!t.skillGrowthVerified,skillGrowthSource:String(t.skillGrowthSource||""),aliases:Array.isArray(t.aliases)?t.aliases.map(String):[]
+  skillOverride:t.skillOverride||null,skillGrowthVerified:!!t.skillGrowthVerified,skillGrowthSource:String(t.skillGrowthSource||""),aliases:Array.isArray(t.aliases)?t.aliases.map(String):[]
 });
 const master=()=>window.TSUM_MASTER_DATA.map(norm);
 const USER_EDIT_FIELDS=[
@@ -76,7 +76,7 @@ let legacyRecoveredRows=[];
 let recoveredStorageKey="";
 
 function isMasterTsum(t){
-  return window.TSUM_MASTER_DATA.some(m=>m.id===t.id||m.name===t.name);
+  return window.TSUM_MASTER_DATA.some(m=>m.name===t.name);
 }
 function userRecordFromTsum(t){
   const record={id:t.id,name:t.name};
@@ -90,6 +90,7 @@ function userRecordFromTsum(t){
       record[field]=Number(value);
     }
   }
+  if(t.skillOverride)record.skillOverride=t.skillOverride;
   if(!isMasterTsum(t)){
     record.customMaster={
       id:t.id,name:t.name,category:t.category,required:t.required,
@@ -103,7 +104,7 @@ function userRecordFromTsum(t){
   return record;
 }
 function hasMeaningfulUserData(record){
-  return !!record.customMaster ||
+  return !!record.customMaster || !!record.skillOverride ||
     Number(record.owned||0)>0 ||
     !!record.favorite ||
     !!record.memo ||
@@ -128,7 +129,8 @@ function applyUserRecord(base,record){
       merged[field]=record[field];
     }
   }
-  merged.owned=Math.max(0,Math.min(Number(merged.owned||0),Number(base.required||1)));
+  if(record.skillOverride){Object.assign(merged,record.skillOverride);merged.skillOverride=record.skillOverride;}
+  merged.owned=Math.max(0,Math.min(Number(merged.owned||0),Number(merged.required||1)));
   return norm(merged);
 }
 function mergeUserStore(store){
@@ -136,7 +138,9 @@ function mergeUserStore(store){
   const byId=new Map(records.filter(r=>r.id).flatMap(r=>[[String(r.id),r],[migrateTsumId(r.id),r]]));
   const byName=new Map(records.filter(r=>r.name).map(r=>[r.name,r]));
   const result=master().map(m=>{
-    let record=byId.get(m.id)||byName.get(m.name);
+    let record=byName.get(m.name);
+    const candidate=byId.get(m.id);
+    if(!record&&candidate&&!candidate.name&&!candidate.customMaster)record=candidate;
     if(!record&&Array.isArray(m.aliases)){
       for(const alias of m.aliases){
         record=byName.get(alias);
@@ -147,17 +151,20 @@ function mergeUserStore(store){
   });
   const masterIds=new Set(result.map(t=>t.id));
   const masterNames=new Set(result.map(t=>t.name));
+  let next=Math.max(0,...result.map(t=>Number(t.id)||0),...records.map(r=>Number(r.id)||0))+1;
   for(const record of records){
-    if(record.customMaster&&!masterIds.has(record.customMaster.id)&&!masterNames.has(record.customMaster.name)){
-      result.push(applyUserRecord(norm(record.customMaster),record));
-    }
+    if(!record.customMaster||masterNames.has(record.customMaster.name))continue;
+    const base=norm(record.customMaster);
+    if(!/^\d+$/.test(base.id)||masterIds.has(base.id))base.id=String(next++);
+    masterIds.add(base.id);masterNames.add(base.name);
+    result.push(applyUserRecord(base,record));
   }
   return result;
 }
 function mergeMaster(existing){
   const records=(Array.isArray(existing)?existing:[]).map(t=>{
     const record=userRecordFromTsum(norm(t));
-    if(!window.TSUM_MASTER_DATA.some(m=>m.id===t.id||m.name===t.name)){
+    if(!window.TSUM_MASTER_DATA.some(m=>m.name===t.name)){
       record.customMaster={...norm(t),image:""};
     }
     return record;
@@ -286,6 +293,9 @@ async function hydrateImagesFromDb(){
       }
       if(img&&t.image!==img){t.image=img;changed=true;}
     }
+    for(const t of tsums){
+      if(t.image&&stored.some(r=>r.name===t.name&&String(r.id)!==t.id))await putStoredImage(t,t.image);
+    }
     if(changed)save();
   }catch(e){console.error("画像DB読込エラー",e);}
 }
@@ -297,7 +307,7 @@ async function migrateLegacyImages(){
   const names=new Set(current.map(x=>x.name));
   let migrated=0;
   for(const old of source){
-    const t=tsums.find(x=>x.id===old.id)||tsums.find(x=>x.name===old.name);
+    const t=tsums.find(x=>x.name===old.name)||(!old.name?tsums.find(x=>x.id===old.id):null);
     if(!t||ids.has(t.id)||names.has(t.name))continue;
     await putStoredImage(t,old.image);
     t.image=old.image;
@@ -1072,7 +1082,7 @@ function renderStats(){
     plusRows.filter(t=>remain(t)>0).map(t=>`<div class="stat-row"><div><span>${esc(t.name)}</span><b>${(remain(t)*10000).toLocaleString("ja-JP")}メダル</b></div></div>`).join("");
 }
 
-// Ver.8.4.67: 10連BOX結果スクリーンショット読み取り
+// Ver.8.4.68: 10連BOX結果スクリーンショット読み取り
 let tenPullSlots=[];
 
 function loadImageSource(src){
@@ -1113,7 +1123,7 @@ function cosineSimilarity(a,b){
 }
 
 function imageDescriptorFromCanvas(sourceCanvas){
-  // Ver.8.4.67:
+  // Ver.8.4.68:
   // グレースケールだけでは似た輪郭のツムを誤判定しやすかったため、
   // 「色」「中心形状」「エッジ」を組み合わせる。
   const size=48;
@@ -1419,16 +1429,27 @@ function renderAll(){
   if(activeView==="box")renderBox();
 }
 
+function nextTsumId(){return String(Math.max(0,...tsums.map(t=>Number(t.id)||0))+1);}
+function editGrowth(){return [...document.querySelectorAll('#editGrowth input')].map(e=>Number(e.value));}
 function currentEditingTsum(){
-  const id=$("#editId")?.value;
-  const existing=tsums.find(x=>x.id===id);
-  if(existing)return existing;
-  return norm({
-    name:$("#editName")?.value||"",
-    required:Number($("#editRequired")?.value)||36,
-    owned:Number($("#editOwned")?.value)||0,
-    skillGrowth:[]
-  });
+  const growth=editGrowth();
+  return norm({required:1+growth.reduce((a,b)=>a+b,0),owned:Number($('#editOwned').value)||0,skillGrowth:growth,maxSkillLevel:growth.length+1});
+}
+function renderGrowthInputs(values){
+  const n=Number($('#editMaxSkill').value)-1;
+  $('#editGrowth').innerHTML=Array.from({length:n},(_,i)=>`<label>${i+1} → ${i+2}<input type="number" min="1" max="998" step="1" required value="${values[i]??''}"></label>`).join('');
+  $('#editGrowth').querySelectorAll('input').forEach(e=>e.oninput=refreshEditGrowth);
+  refreshEditGrowth();
+}
+function refreshEditGrowth(){
+  const inputs=[...document.querySelectorAll('#editGrowth input')];
+  const growth=editGrowth();
+  const valid=inputs.every(e=>e.value!==''&&e.validity.valid);
+  const total=1+growth.reduce((a,b)=>a+b,0);
+  $('#editRequired').value=valid?total:'';
+  $('#editGrowthError').textContent=!valid?'各レベルの必要数を入力してください。':total>999?'合計は999体以下にしてください。':'';
+  if(valid&&total<=999)renderSkillEditControls(currentEditingTsum());
+  else {$("#editSkillLevel").innerHTML="<option value=\"0\">未所持</option>";$("#editSkillPercent").innerHTML="<option value=\"0\">0%</option>";}
 }
 function renderSkillEditControls(t){
   const levelSelect=$("#editSkillLevel"),percentSelect=$("#editSkillPercent"),preview=$("#editSkillPreview");
@@ -1466,7 +1487,11 @@ function openEdit(t=null){
   $("#dialogTitle").textContent=t?"ツムを編集":"ツムを追加";$("#editId").value=t?.id||"";
   $("#editName").value=t?.name||"";$("#editCategory").value=t?.category||"プレミアム";
   $("#editRequired").value=t?.required||36;$("#editReleaseDate").value=t?.releaseDate||"";$("#editSeries").value=t?.series||"";$("#editOwned").value=t?.owned||0;
-  renderSkillEditControls(t||norm({name:"",required:$("#editRequired").value,owned:0}));
+  $('#editIdDisplay').textContent=t?.id||nextTsumId();
+  const profile=t?growthProfile(t):Array(5).fill("");
+  $('#editMaxSkill').value=String(profile.length+1);
+  renderGrowthInputs(profile);
+  $('#editGrowthError').textContent=t&&!t.skillGrowthVerified?'現在の配分は推定値です。必要に応じて修正してください。':'';
   $("#editPriority").value=String(t?.priority||0);$("#editTags").value=(t?.tags||[]).join(",");
   $("#editCoinRating").value=String(t?.coinRating||0);$("#editScoreRating").value=String(t?.scoreRating||0);$("#editEaseRating").value=String(t?.easeRating||0);
   $("#editMissionTags").value=(t?.missionTags||[]).join(",");$("#editMemo").value=t?.memo||"";
@@ -1483,14 +1508,7 @@ $("#editOwned").oninput=()=>{
   t.owned=Math.max(0,Math.min(t.required,Number($("#editOwned").value)||0));
   renderSkillEditControls(t);
 };
-$("#editRequired").onchange=()=>{
-  const t=currentEditingTsum();
-  t.required=Math.max(1,Number($("#editRequired").value)||36);
-  // Manually added/changed totals use a fallback distribution.
-  t.skillGrowth=[];
-  t.maxSkillLevel=t.required>=6?6:t.required;
-  renderSkillEditControls(t);
-};
+$('#editMaxSkill').onchange=()=>renderGrowthInputs(editGrowth());
 
 function renderImagePreview(){
   const zone=$("#imagePreview");
@@ -1528,9 +1546,18 @@ async function applySelectedImage(file){
 $("#editImageInput").onchange=e=>{const f=e.target.files[0];if(f)applySelectedImage(f)};
 $("#editCameraInput").onchange=e=>{const f=e.target.files[0];if(f)applySelectedImage(f)};
 $("#editForm").onsubmit=async e=>{
-  e.preventDefault();const id=$("#editId").value,obj=norm({id:id||undefined,name:$("#editName").value.trim(),category:$("#editCategory").value.trim(),required:$("#editRequired").value,owned:$("#editOwned").value,releaseDate:$("#editReleaseDate").value,releaseYear:$("#editReleaseDate").value?Number($("#editReleaseDate").value.slice(0,4)):0,releaseOrder:tsums.find(t=>t.id===id)?.releaseOrder||tsums.length+1,series:$("#editSeries").value.trim(),
-  skillGrowth:tsums.find(t=>t.id===id)?.skillGrowth||[],maxSkillLevel:tsums.find(t=>t.id===id)?.maxSkillLevel||6,
-  skillGrowthVerified:tsums.find(t=>t.id===id)?.skillGrowthVerified||false,skillGrowthSource:tsums.find(t=>t.id===id)?.skillGrowthSource||"",
+  e.preventDefault();const id=$("#editId").value;
+  const name=$('#editName').value.trim(),growth=editGrowth(),total=1+growth.reduce((a,b)=>a+b,0);
+  if(!name||tsums.some(t=>t.id!==id&&t.name===name)){alert('ツム名が空欄、または既に登録されています。');return;}
+  if(growth.some(n=>!Number.isInteger(n)||n<1)||total>999){alert('スキル必要数を正しく入力してください。');return;}
+  const old=tsums.find(t=>t.id===id);
+  const changed=!old||total!==old.required||JSON.stringify(growth)!==JSON.stringify(growthProfile(old));
+  const override=changed?{required:total,skillGrowth:growth,maxSkillLevel:growth.length+1,requiredVerified:true,skillGrowthVerified:true,requiredSource:'手動入力',skillGrowthSource:'手動入力'}:old?.skillOverride;
+  const obj=norm({id:id||nextTsumId(),name:$("#editName").value.trim(),category:$("#editCategory").value.trim(),required:$("#editRequired").value,owned:$("#editOwned").value,releaseDate:$("#editReleaseDate").value,releaseYear:$("#editReleaseDate").value?Number($("#editReleaseDate").value.slice(0,4)):0,releaseOrder:old?.releaseOrder||Number(nextTsumId()),series:$("#editSeries").value.trim(),
+  skillGrowth:growth,maxSkillLevel:growth.length+1,skillOverride:override,
+  requiredVerified:changed||old?.requiredVerified,requiredSource:changed?'手動入力':old?.requiredSource,
+  skillGrowthVerified:changed||old?.skillGrowthVerified,skillGrowthSource:changed?'手動入力':old?.skillGrowthSource,
+  favorite:old?.favorite,aliases:old?.aliases,legacyId:old?.legacyId,collectionOrder:old?.collectionOrder,
   priority:$("#editPriority").value,image:editingImage,tags:$("#editTags").value,
   coinRating:$("#editCoinRating").value,scoreRating:$("#editScoreRating").value,easeRating:$("#editEaseRating").value,
   missionTags:$("#editMissionTags").value,memo:$("#editMemo").value});
@@ -1543,7 +1570,7 @@ $("#editForm").onsubmit=async e=>{
     tsums.push(obj);
     savedTsum=obj;
   }
-  save();
+  if(!save()){if(old)tsums[tsums.findIndex(t=>t.id===id)]=old;else tsums.pop();return;}
   try{
     if(editingImage)await putStoredImage(savedTsum,editingImage);
     else await deleteStoredImage(savedTsum);
@@ -1910,7 +1937,7 @@ $("#importMasterCsvInput").onchange=e=>{
       for(const row of rows.slice(1)){
         const name=row[pos("name")]?.trim();if(!name)continue;
         const csvId=pos("id")>=0?(row[pos("id")]||"").trim():"";
-        const t=(csvId?tsums.find(x=>x.id===migrateTsumId(csvId)):null)||tsums.find(x=>x.name===name||(Array.isArray(x.aliases)&&x.aliases.includes(name)));
+        const t=tsums.find(x=>x.name===name||(Array.isArray(x.aliases)&&x.aliases.includes(name)))||(!name&&csvId?tsums.find(x=>x.id===migrateTsumId(csvId)):null);
         if(!t){missing.push(name||csvId);continue}
         if(pos("releaseDate")>=0){
           const value=(row[pos("releaseDate")]||"").trim();
@@ -2345,7 +2372,7 @@ async function restoreFullBackup(data){
     const byId=new Map(backupImageRows.map(x=>[x.id,x.image]));
     const byName=new Map(backupImageRows.map(x=>[x.name,x.image]));
     for(const t of tsums){
-      const img=byId.get(t.id)||byName.get(t.name);
+      const img=byName.get(t.name);
       if(img)t.image=img;
     }
   }
@@ -2382,7 +2409,7 @@ async function restoreFullBackup(data){
     const byId=new Map(currentStoredImages.map(x=>[x.id,x.image]));
     const byName=new Map(currentStoredImages.map(x=>[x.name,x.image]));
     for(const t of tsums){
-      const img=byId.get(t.id)||byName.get(t.name);
+      const img=byName.get(t.name);
       if(img)t.image=img;
     }
   }

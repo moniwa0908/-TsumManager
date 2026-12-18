@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
-  <title>TsumManager 8.4.34 Game8 Skill Data Fix</title>
+  <title>TsumManager 8.4.68</title>
 </head>
 <body>
   <div id="startupErrorBanner" class="startup-error-banner" hidden></div>
@@ -19,7 +19,7 @@
   <header class="app-header">
     <div>
       <h1>ツム管理</h1>
-      <p>TsumManager 8.4.34 Game8 Skill Data Fix</p>
+      <p>TsumManager 8.4.68</p>
     </div>
     <button id="quickAddButton" class="round-button" aria-label="ツムを追加">＋</button>
   </header>
@@ -466,13 +466,18 @@
 <dialog id="editDialog">
   <form id="editForm">
     <h2 id="dialogTitle">ツムを編集</h2>
-    <input id="editId" type="hidden">
+    <input id="editId" type="hidden"><div class="helper">ID：<b id="editIdDisplay"></b></div>
     <label>ツム名<input id="editName" required></label>
     <div class="form-grid">
       <label>カテゴリ<input id="editCategory" required></label>
-      <label>スキルマ必要数<input id="editRequired" type="number" min="1" max="999" required></label>
+      <label>スキルマ必要数<input id="editRequired" type="number" readonly></label>
       <label>登場年月<input id="editReleaseDate" type="month"></label>
       <label>シリーズ<input id="editSeries" placeholder="例：ミッキー＆フレンズ"></label>
+    </div>
+    <div class="skill-input-panel">
+      <label>最大スキルレベル<select id="editMaxSkill"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label>
+      <p class="helper">初回獲得：1体（合計に自動加算）</p>
+      <div id="editGrowth" class="form-grid"></div><p id="editGrowthError" class="helper"></p>
     </div>
     <div class="skill-input-panel">
       <span class="field-label">ゲーム画面と同じ形式で入力</span>
