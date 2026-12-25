@@ -1,4 +1,4 @@
-const CACHE="tsum-manager-8-4-68-manual-edit-20261218";
+const CACHE="tsum-manager-8-4-69-new-tsums-20261225";
 const ASSETS=["./","./index.html","./style.css","./app.js","./tsums-data.js","./manifest.json","./icon.svg"];
 self.addEventListener("install",event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
