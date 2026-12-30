@@ -1082,8 +1082,23 @@ function renderStats(){
     plusRows.filter(t=>remain(t)>0).map(t=>`<div class="stat-row"><div><span>${esc(t.name)}</span><b>${(remain(t)*10000).toLocaleString("ja-JP")}メダル</b></div></div>`).join("");
 }
 
-// Ver.8.4.68: 10連BOX結果スクリーンショット読み取り
+// Ver.8.4.70: 10連BOX結果スクリーンショット読み取り
 let tenPullSlots=[];
+// 日本語の読み順（漢字・英数字を含む既存マスター名にも対応）。
+const TEN_PULL_READINGS=[["Disney100","ディズニーヒャク"],["死者の国の神","ししゃのくにのかみ"],["チェシャ猫","チェシャねこ"],["トリトン王","トリトンおう"],["怖がらせ屋","こわがらせや"],["最高指導者","さいこうしどうしゃ"],["謀略の大臣","ぼうりゃくのだいじん"],["悪辣な暴君","あくらつなぼうくん"],["強欲な悪女","ごうよくなあくじょ"],["狡猾な海賊","こうかつなかいぞく"],["緑炎の魔獣","りょくえんのまじゅう"],["トランプ兵","トランプへい"],["星送りの衣","ほしおくりのころも"],["陰謀の策士","いんぼうのさくし"],["魔法の洞窟","まほうのどうくつ"],["変身の達人","へんしんのたつじん"],["毛利小五郎","もうりこごろう"],["R2-D2","アールツーディーツー"],["C-3PO","シースリーピーオー"],["K-2SO","ケーツーエスオー"],["白うさぎ","しろうさぎ"],["雪だるま","ゆきだるま"],["雪の女王","ゆきのじょおう"],["白の女王","しろのじょおう"],["悪だくみ","わるだくみ"],["海の魔女","うみのまじょ"],["笑わせ屋","わらわせや"],["お尋ね者","おたずねもの"],["星の女神","ほしのめがみ"],["憎悪の后","ぞうおうのきさき"],["魔法使い","まほうつかい"],["お絵描き","おえかき"],["最終決戦","さいしゅうけっせん"],["BB-8","ビービーエイト"],["白雪姫","しらゆきひめ"],["蒸気船","じょうきせん"],["三銃士","さんじゅうし"],["お姫様","おひめさま"],["保安官","ほあんかん"],["警察官","けいさつかん"],["豆の木","まめのき"],["お祭り","おまつり"],["波乗り","なみのり"],["22番","にじゅうにばん"],["青い鳥","あおいとり"],["探検家","たんけんか"],["侍大将","さむらいたいしょう"],["航海者","こうかいしゃ"],["闇の鏡","やみのかがみ"],["ロバ耳","ロバみみ"],["踊り子","おどりこ"],["式典服","しきてんふく"],["弓使い","ゆみつかい"],["読書家","どくしょか"],["ネジ頭","ネジあたま"],["副市長","ふくしちょう"],["導く者","みちびくもの"],["戴冠式","たいかんしき"],["毛利蘭","もうりらん"],["江戸川","えどがわ"],["安室透","あむろとおる"],["灰原哀","はいばらあい"],["修理工","しゅうりこう"],["運転士","うんてんし"],["D23","ディーニジュウサン"],["野獣","やじゅう"],["女王","じょおう"],["3月","さんがつ"],["船長","せんちょう"],["忍者","にんじゃ"],["王子","おうじ"],["夫人","ふじん"],["鍵犬","かぎいぬ"],["魔人","まじん"],["博士","はかせ"],["邪悪","じゃあく"],["妖精","ようせい"],["王様","おうさま"],["皇帝","こうてい"],["乗馬","じょうば"],["勇者","ゆうしゃ"],["兵士","へいし"],["着物","きもの"],["魔女","まじょ"],["少年","しょうねん"],["大将","たいしょう"],["足軽","あしがる"],["探偵","たんてい"],["浪人","ろうにん"],["僧兵","そうへい"],["正直","しょうじき"],["悪女","あくじょ"],["将軍","しょうぐん"],["伯爵","はくしゃく"],["激昂","げきこう"],["花婿","はなむこ"],["闇夜","やみよ"],["大王","だいおう"],["怒り","いかり"],["変身","へんしん"],["軍曹","ぐんそう"],["弟子","でし"],["車掌","しゃしょう"],["MU","エムユー"],["KH","ケーエイチ"],["姫","ひめ"],["鏡","かがみ"],["兜","かぶと"],["卿","きょう"],["王","おう"]];
+const TEN_PULL_COLLATOR=new Intl.Collator("ja",{numeric:true,sensitivity:"base",ignorePunctuation:true});
+function tenPullReading(t){
+  let reading=String(t.furigana||t.name||"").normalize("NFKC");
+  for(const [word,kana] of TEN_PULL_READINGS)reading=reading.split(word).join(kana);
+  return reading.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/[\s・＆&〈〉<>()+＋]/g,"");
+}
+function compareTenPullNames(a,b){
+  return TEN_PULL_COLLATOR.compare(tenPullReading(a),tenPullReading(b))||TEN_PULL_COLLATOR.compare(a.name,b.name)||String(a.id).localeCompare(String(b.id));
+}
+
+const TEN_PULL_LEARN_KEY="tm-ten-pull-confirmed-v1";
+const TEN_PULL_LEARN_LIMIT=180;
+
 
 function loadImageSource(src){
   return new Promise((resolve,reject)=>{
@@ -1123,7 +1138,7 @@ function cosineSimilarity(a,b){
 }
 
 function imageDescriptorFromCanvas(sourceCanvas){
-  // Ver.8.4.68:
+  // Ver.8.4.70:
   // グレースケールだけでは似た輪郭のツムを誤判定しやすかったため、
   // 「色」「中心形状」「エッジ」を組み合わせる。
   const size=48;
@@ -1197,12 +1212,37 @@ function imageDescriptorFromCanvas(sourceCanvas){
     }
   }
 
+  // 6×6の位置別色特徴。右下の小さな相棒（ペアツム）も評価する。
+  // 周囲4隅の色に近い画素は背景候補とし、比較時の重みを控えめにする。
+  const corners=[[0,0],[42,0],[0,42],[42,42]].map(([sx,sy])=>{
+    const v=[0,0,0];let n=0;
+    for(let y=sy;y<sy+6;y++)for(let x=sx;x<sx+6;x++){
+      const i=(y*size+x)*4;
+      for(let k=0;k<3;k++)v[k]+=pixels[i+k]/255;
+      n++;
+    }
+    return v.map(x=>x/n);
+  });
+  const patches=[];
+  for(let by=0;by<6;by++)for(let bx=0;bx<6;bx++){
+    let r=0,g=0,b=0,w=0,fg=0;
+    for(let y=by*8;y<by*8+8;y++)for(let x=bx*8;x<bx*8+8;x++){
+      const i=(y*size+x)*4,p=[pixels[i]/255,pixels[i+1]/255,pixels[i+2]/255];
+      const d=Math.min(...corners.map(c=>Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2])));
+      const f=Math.max(0,Math.min(1,(d-0.10)/0.26));
+      const weight=0.12+0.88*f;
+      r+=p[0]*weight;g+=p[1]*weight;b+=p[2]*weight;w+=weight;fg+=f;
+    }
+    patches.push(r/w,g/w,b/w,fg/64);
+  }
+
   const histSum=colorHist.reduce((a,b)=>a+b,0)||1;
   const edgeSum=edgeHist.reduce((a,b)=>a+b,0)||1;
   return {
     rgb: normalizeVector(rgbLow),
     color: colorHist.map(v=>v/histSum),
-    edge: edgeHist.map(v=>v/edgeSum)
+    edge: edgeHist.map(v=>v/edgeSum),
+    patches
   };
 }
 
@@ -1213,16 +1253,110 @@ function histogramIntersection(a,b){
   return s;
 }
 
+function patchSimilarity(a,b){
+  if(!a||!b||a.length!==144||b.length!==144)return 0;
+  let sum=0,weights=0;
+  for(let i=0;i<36;i++){
+    const p=i*4,x=i%6,y=Math.floor(i/6);
+    // 右下の小さなキャラクターを、背景の四隅より強く比較する。
+    const spatial=(x>=3&&y>=3&&y<=4)?2.2:(x===0||x===5||y===0||y===5)?0.40:1;
+    const w=spatial*(0.10+0.90*Math.min(a[p+3],b[p+3]));
+    const dr=a[p]-b[p],dg=a[p+1]-b[p+1],db=a[p+2]-b[p+2];
+    const chroma=Math.hypot(dr-dg,db-dg)/Math.sqrt(8);
+    const lum=Math.abs((dr+dg+db)/3);
+    const similarity=Math.max(0,1-(chroma*2.2+lum*0.75));
+    sum+=w*similarity;weights+=w;
+  }
+  return weights?sum/weights:0;
+}
+// ペアツムの右端中央～右下は、背景の四隅を除いた独立した色特徴で比較。
+function sideCharacterSimilarity(a,b){
+  if(!a||!b||a.length!==144||b.length!==144)return 0;
+  const colorMatch=(p,q)=>{
+    const dr=a[p]-b[q],dg=a[p+1]-b[q+1],db=a[p+2]-b[q+2];
+    return Math.max(0,1-(Math.hypot(dr-dg,db-dg)*1.25+Math.abs((dr+dg+db)/3)*0.4));
+  };
+  // 右端は同じ面積を比較。右下に写る相棒の色差を拾い、位置ずれにも少し対応。
+  const p=(4*6+5)*4,upper=(3*6+5)*4,inner=(4*6+4)*4;
+  return 0.75*colorMatch(p,p)+0.15*colorMatch(upper,upper)+0.10*Math.max(colorMatch(inner,inner),colorMatch(inner,p)*0.95);
+}
 function descriptorSimilarity(a,b){
   if(!a||!b)return -1;
-  const rgb=cosineSimilarity(a.rgb,b.rgb);          // -1..1
-  const color=histogramIntersection(a.color,b.color); // 0..1
-  const edge=histogramIntersection(a.edge,b.edge);    // 0..1
-  // 0..1に統一して合成。色を最重視。
-  const rgb01=(rgb+1)/2;
-  return Math.max(0,Math.min(1,rgb01*0.48+color*0.37+edge*0.15));
+  const rgb01=(cosineSimilarity(a.rgb,b.rgb)+1)/2;
+  const color=histogramIntersection(a.color,b.color);
+  const edge=histogramIntersection(a.edge,b.edge);
+  const patch=patchSimilarity(a.patches,b.patches);
+  const side=sideCharacterSimilarity(a.patches,b.patches);
+  return Math.max(0,Math.min(1,rgb01*0.30+color*0.19+edge*0.11+patch*0.25+side*0.15));
 }
 
+// 保存するのは図鑑画像と別の、手動確認された小さな特徴量のみ。
+// Float値を千分の一精度で圧縮して容量を制限する。
+const TEN_PULL_DESCRIPTOR_FIELDS=[["rgb",432],["color",256],["edge",128],["patches",144]];
+function packTenPullDescriptor(d){
+  if(!d)return "";
+  const ints=[];
+  for(const [key,len] of TEN_PULL_DESCRIPTOR_FIELDS){
+    if(!Array.isArray(d[key])||d[key].length!==len||!d[key].every(Number.isFinite))return "";
+    for(const n of d[key])ints.push(Math.max(-32768,Math.min(32767,Math.round(n*1000))));
+  }
+  const bytes=new Uint8Array(ints.length*2);
+  const view=new DataView(bytes.buffer);
+  ints.forEach((n,i)=>view.setInt16(i*2,n,true));
+  return btoa(String.fromCharCode(...bytes));
+}
+function unpackTenPullDescriptor(packed){
+  try{
+    const raw=atob(packed),len=TEN_PULL_DESCRIPTOR_FIELDS.reduce((n,x)=>n+x[1],0);
+    if(raw.length!==len*2)return null;
+    const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0)),view=new DataView(bytes.buffer);
+    let i=0;const out={};
+    for(const [key,count] of TEN_PULL_DESCRIPTOR_FIELDS)out[key]=Array.from({length:count},()=>view.getInt16((i++)*2,true)/1000);
+    return out;
+  }catch(e){return null;}
+}
+function sanitizeTenPullLearning(rows){
+  if(!Array.isArray(rows))return [];
+  const counts=new Map(),out=[];
+  for(const row of rows.slice(-TEN_PULL_LEARN_LIMIT).reverse()){
+    if(typeof row?.name!=="string"||!row.name||typeof row.packed!=="string"||row.packed.length!==2560||!unpackTenPullDescriptor(row.packed))continue;
+    const n=counts.get(row.name)||0;if(n>=3)continue;
+    counts.set(row.name,n+1);out.unshift({name:row.name,packed:row.packed});
+  }
+  return out;
+}
+function readTenPullLearning(){
+  try{return sanitizeTenPullLearning(JSON.parse(localStorage.getItem(TEN_PULL_LEARN_KEY)||"[]"));}
+  catch(e){return [];}
+}
+function saveTenPullLearning(rows){
+  try{localStorage.setItem(TEN_PULL_LEARN_KEY,JSON.stringify(sanitizeTenPullLearning(rows)));return true;}
+  catch(e){console.warn("画像判定の学習保存に失敗",e);return false;}
+}
+function learnConfirmedTenPullSlots(slots){
+  const rows=readTenPullLearning();
+  let added=0;
+  for(const slot of slots){
+    if(!slot.manualConfirmed||!slot.selectedId)continue;
+    const t=tsums.find(x=>x.id===slot.selectedId);
+    const packed=packTenPullDescriptor(slot.descriptor);
+    if(!t||!packed)continue;
+    // 同一・ほぼ同一の画像は増やさない。異なる切り出しは最大3件確保。
+    const duplicate=rows.some(r=>r.name===t.name&&(r.packed===packed||descriptorSimilarity(slot.descriptor,unpackTenPullDescriptor(r.packed))>=0.995));
+    if(duplicate)continue;
+    rows.push({name:t.name,packed});added++;
+  }
+  return added?{added,ok:saveTenPullLearning(rows)}:{added:0,ok:true};
+}
+function rankTenPullCandidates(slot,candidates){
+  const byId=new Map();
+  for(const c of candidates){
+    const score=Math.max(descriptorSimilarity(slot.descriptor,c.descriptor),slot.wideDescriptor?descriptorSimilarity(slot.wideDescriptor,c.descriptor):-1);
+    const previous=byId.get(c.t.id);
+    if(!previous||score>previous.score)byId.set(c.t.id,{...c,score});
+  }
+  return Array.from(byId.values()).sort((a,b)=>b.score-a.score).slice(0,5);
+}
 async function descriptorFromDataUrl(src){
   const img=await loadImageSource(src);
   const c=document.createElement("canvas");
@@ -1251,6 +1385,10 @@ async function buildRegisteredImageDescriptors(){
     if(existing.has(t.id)||!t.image)continue;
     try{candidates.push({t,descriptor:await descriptorFromDataUrl(t.image)});}catch(e){}
   }
+  for(const row of readTenPullLearning()){
+    const t=currentByName.get(row.name),descriptor=unpackTenPullDescriptor(row.packed);
+    if(t&&descriptor)candidates.push({t,descriptor,learned:true});
+  }
   return candidates;
 }
 
@@ -1272,14 +1410,19 @@ function cropTenPullSlots(img){
     c.width=120;c.height=120;
     const sx=rx*iw-side/2,sy=ry*ih-side*0.56;
     c.getContext("2d").drawImage(img,sx,sy,side,side,0,0,120,120);
-    return {index:i,canvas:c,preview:c.toDataURL("image/jpeg",0.88),descriptor:imageDescriptorFromCanvas(c)};
+    const wide=document.createElement("canvas");
+    wide.width=120;wide.height=120;
+    const wideSide=iw*0.138;
+    const cx=sx+side/2,cy=sy+side/2;
+    wide.getContext("2d").drawImage(img,cx-wideSide/2,cy-wideSide/2,wideSide,wideSide,0,0,120,120);
+    return {index:i,canvas:c,preview:c.toDataURL("image/jpeg",0.88),descriptor:imageDescriptorFromCanvas(c),wideDescriptor:imageDescriptorFromCanvas(wide)};
   });
 }
 
 function renderTenPullSlots(){
   const host=$("#tenPullPreview");
   if(!host)return;
-  const allOptions=tsums.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  const allOptions=[...tsums].sort(compareTenPullNames).map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
   host.innerHTML=tenPullSlots.map((slot,i)=>{
     const selected=slot.selectedId||"";
     const candidateText=slot.candidates?.length
@@ -1294,7 +1437,7 @@ function renderTenPullSlots(){
         <option value="">選択してください</option>
         ${allOptions}
       </select>
-      <div class="ten-pull-confidence ${confident?"ok":"warn"}">${confident?"自動選択":"要確認"}</div>
+      <div class="ten-pull-confidence ${confident?"ok":"warn"}">${confident?(slot.manualConfirmed?"手動確認済み":"自動選択"):"要確認"}</div>
       <small>${candidateText}</small>
       <div class="ten-pull-candidates">${candidateButtons}</div>
     </div>`;
@@ -1302,13 +1445,21 @@ function renderTenPullSlots(){
   host.querySelectorAll("[data-ten-pull-slot]").forEach(select=>{
     const i=Number(select.dataset.tenPullSlot);
     select.value=tenPullSlots[i].selectedId||"";
-    select.onchange=()=>{tenPullSlots[i].selectedId=select.value;};
+    select.onchange=()=>{
+      const slot=tenPullSlots[i];slot.selectedId=select.value;slot.manualConfirmed=!!select.value;
+      const card=select.closest(".ten-pull-slot"),label=card.querySelector(".ten-pull-confidence");
+      label.textContent=select.value?"手動確認済み":"要確認";
+      label.classList.toggle("ok",!!select.value);label.classList.toggle("warn",!select.value);
+      card.querySelectorAll("[data-ten-candidate-id]").forEach(b=>b.classList.toggle("selected",b.dataset.tenCandidateId===select.value));
+    };
   });
   host.querySelectorAll("[data-ten-candidate-id]").forEach(button=>{
     button.onclick=()=>{
       const i=Number(button.dataset.tenCandidateSlot);
       tenPullSlots[i].selectedId=button.dataset.tenCandidateId;
-      renderTenPullSlots();
+      tenPullSlots[i].manualConfirmed=true;
+      const select=host.querySelector(`[data-ten-pull-slot="${i}"]`);
+      if(select){select.value=button.dataset.tenCandidateId;select.onchange();}
     };
   });
 }
@@ -1340,9 +1491,7 @@ async function analyzeTenPullImage(file){
   }
 
   tenPullSlots=slots.map(slot=>{
-    const ranked=candidates.map(c=>({...c,score:descriptorSimilarity(slot.descriptor,c.descriptor)}))
-      .sort((a,b)=>b.score-a.score)
-      .slice(0,5);
+    const ranked=rankTenPullCandidates(slot,candidates);
     const best=ranked[0],second=ranked[1];
     const margin=best&&second?best.score-second.score:0;
     // 間違った候補を勝手に選ぶ方が危険なので、
@@ -1355,8 +1504,8 @@ async function analyzeTenPullImage(file){
   $("#tenPullPreview").hidden=false;
   $("#tenPullActions").hidden=false;
 
-  const imageCount=candidates.length;
-  status.innerHTML=`10枠を読み取りました。<b>${imageCount}体分の登録画像</b>と照合しています。<br>精度優先モードです。十分に自信がある枠だけ自動選択し、あいまいな枠は「要確認」のままにします。候補画像をタップするかプルダウンで選んでください。`;
+  const imageCount=new Set(candidates.map(c=>c.t.id)).size;
+  status.innerHTML=`10枠を読み取りました。<b>${imageCount}体分の登録画像</b>と照合しています。<br>精度優先モードです。十分に自信がある枠だけ自動選択し、あいまいな枠は「要確認」のままにします。候補画像をタップするか、フリガナ順のプルダウンで選んでください。手動確認した枠は一括反映時に次回の判定用として保存します。`;
 }
 
 function clearTenPullReader(){
@@ -1372,6 +1521,7 @@ function applyTenPullResults(){
   if(tenPullSlots.length!==10){alert("10連結果を先に読み取ってください");return}
   const ids=tenPullSlots.map(x=>x.selectedId);
   if(ids.some(x=>!x)){alert("未選択の枠があります。10枠すべて確認してください。");return}
+  if(ids.some(id=>!tsums.some(t=>t.id===id))){alert("選択したツムが見つかりません。読み取り直してください。");return}
   const counts=new Map();
   for(const id of ids)counts.set(id,(counts.get(id)||0)+1);
 
@@ -1390,13 +1540,22 @@ function applyTenPullResults(){
       touchRecent(t.id);
     }
   }
-  if(!changes.length){alert("反映できるツムがありませんでした");return}
-  save();
+  if(!changes.length){
+    const learned=learnConfirmedTenPullSlots(tenPullSlots);
+    clearTenPullReader();
+    toast(learned.ok&&learned.added?"全てスキルMAX・判定用データを保存しました":"反映できるツムがありませんでした"+(learned.ok?"":"（判定用データの保存に失敗）"));
+    return;
+  }
+  if(!save()){
+    for(const change of changes){const t=tsums.find(x=>x.id===change.id);if(t)t.owned=change.owned;}
+    return;
+  }
+  const learned=learnConfirmedTenPullSlots(tenPullSlots);
   addHistory("10連画像",details.join("、"),changes);
   setUndo("直前の10連画像入力を取り消す",changes);
   renderAll();
   clearTenPullReader();
-  toast(`${total}体分を一括反映しました`);
+  toast(`${total}体分を一括反映しました${learned.ok?(learned.added?"・判定用データ保存":""):"（判定用データの保存に失敗）"}`);
 }
 
 function renderBox(){
@@ -2038,7 +2197,8 @@ $("#clearRecentButton").onclick=()=>{recent=[];saveRecent();renderHome();toast("
 $("#exportButton").onclick=()=>{
   const backup={
     app:"TsumManager",
-    version:"8.4.34 Game8 Skill Data Fix",
+    version:"8.4.70",
+    tenPullLearning:readTenPullLearning(),
     backupType:"light",
     exportedAt:new Date().toISOString(),
     userData:buildStableUserStore(),
@@ -2075,7 +2235,8 @@ $("#importInput").onchange=e=>{
       if(Array.isArray(j.undoHistory))undoHistory=j.undoHistory;
       save();saveHistory();saveRecent();savePlans();saveToday();saveGoals();
       saveTicketStock();saveSnapshots();saveTasks();saveUndoHistory();
-      renderAll();toast("軽量バックアップを読み込みました");
+      const learningOk=!Array.isArray(j.tenPullLearning)||saveTenPullLearning(j.tenPullLearning);
+      renderAll();toast(learningOk?"軽量バックアップを読み込みました":"軽量バックアップを読み込みました（判定用データの復元に失敗）");
     }catch(err){
       alert("正しい軽量バックアップではありません："+err.message);
     }
@@ -2083,7 +2244,7 @@ $("#importInput").onchange=e=>{
   r.readAsText(f);
 };
 $("#mergeMasterButton").onclick=()=>{tsums=mergeMaster(tsums);save();renderAll();toast("収録ツムを再統合しました")};
-$("#resetButton").onclick=()=>{if(confirm("所持数・画像・メモなどをすべて初期化しますか？")){tsums=master();history=[];recent=[];plans=[];goals=[];snapshots=[];dailyTasks=[];undoHistory=[];ticketStock=0;todayTrainingId="";undoState=null;replaceAllStoredImages([]).catch(console.warn);save();saveHistory();saveRecent();savePlans();saveGoals();saveTicketStock();saveSnapshots();saveTasks();saveUndoHistory();saveToday();saveUndo();renderAll();toast("初期化しました")}};
+$("#resetButton").onclick=()=>{if(confirm("所持数・画像・メモなどをすべて初期化しますか？")){tsums=master();localStorage.removeItem(TEN_PULL_LEARN_KEY);history=[];recent=[];plans=[];goals=[];snapshots=[];dailyTasks=[];undoHistory=[];ticketStock=0;todayTrainingId="";undoState=null;replaceAllStoredImages([]).catch(console.warn);save();saveHistory();saveRecent();savePlans();saveGoals();saveTicketStock();saveSnapshots();saveTasks();saveUndoHistory();saveToday();saveUndo();renderAll();toast("初期化しました")}};
 
 
 $("#applyQuickOwnedButton").onclick=()=>{
@@ -2208,7 +2369,8 @@ async function buildFullBackup(){
 
   return {
     app:"TsumManager",
-    version:"8.4.34 Game8 Skill Data Fix",
+    version:"8.4.70",
+    tenPullLearning:readTenPullLearning(),
     schemaVersion:2,
     exportedAt:new Date().toISOString(),
     device:{
@@ -2316,7 +2478,7 @@ async function exportFullBackup(prefix="TsumManager_Backup",preferShare=true){
       time:new Date().toISOString(),
       size:result.size,
       images:tsums.filter(t=>t.image).length,
-      version:"8.4.34 Game8 Skill Data Fix",
+      version:"8.4.70",
       method:result.method
     };
     localStorage.setItem(BACKUP_META_KEY,JSON.stringify(meta));
@@ -2414,9 +2576,10 @@ async function restoreFullBackup(data){
     }
   }
 
+  const learningOk=!Array.isArray(data.tenPullLearning)||saveTenPullLearning(data.tenPullLearning);
   await hydrateImagesFromDb();
   renderAll();renderSettings();
-  return {restoredImages:backupImageRows.length,preservedImages:backupImageRows.length?0:currentStoredImages.length};
+  return {restoredImages:backupImageRows.length,preservedImages:backupImageRows.length?0:currentStoredImages.length,learningOk};
 }
 function renderBackupSummary(){
   const images=tsums.filter(t=>t.image).length;
@@ -2479,8 +2642,8 @@ $("#importFullBackupInput").onchange=e=>{
       const message=`バックアップを読み込みます。\n\nツム数：${data.tsums.length}体\n画像：${imageCount}体\n作成日時：${data.exportedAt?new Date(data.exportedAt).toLocaleString("ja-JP"):"不明"}\n\n${imageCount===0?"※このバックアップに画像は含まれていません。現在の画像は消さずに保持します。\n\n":""}現在のデータを復元します。`;
       if(!confirm(message))return;
       if($("#autoBackupBeforeImport").checked)await exportFullBackup("TsumManager_BeforeRestore",false);
-      await restoreFullBackup(data);
-      $("#backupStatus").innerHTML=`バックアップを復元しました。<br>ツム：${data.tsums.length}体／画像：${imageCount}体`;
+      const restoreResult=await restoreFullBackup(data);
+      $("#backupStatus").innerHTML=`バックアップを復元しました。<br>ツム：${data.tsums.length}体／画像：${imageCount}体${restoreResult.learningOk?"":"<br>判定用データの復元に失敗しました。"}`;
       toast("バックアップを復元しました");
     }catch(err){
       alert("バックアップを読み込めませんでした："+err.message);
