@@ -2197,7 +2197,7 @@ $("#clearRecentButton").onclick=()=>{recent=[];saveRecent();renderHome();toast("
 $("#exportButton").onclick=()=>{
   const backup={
     app:"TsumManager",
-    version:"8.4.70",
+    version:"8.4.71",
     tenPullLearning:readTenPullLearning(),
     backupType:"light",
     exportedAt:new Date().toISOString(),
@@ -2369,7 +2369,7 @@ async function buildFullBackup(){
 
   return {
     app:"TsumManager",
-    version:"8.4.70",
+    version:"8.4.71",
     tenPullLearning:readTenPullLearning(),
     schemaVersion:2,
     exportedAt:new Date().toISOString(),
@@ -2478,7 +2478,7 @@ async function exportFullBackup(prefix="TsumManager_Backup",preferShare=true){
       time:new Date().toISOString(),
       size:result.size,
       images:tsums.filter(t=>t.image).length,
-      version:"8.4.70",
+      version:"8.4.71",
       method:result.method
     };
     localStorage.setItem(BACKUP_META_KEY,JSON.stringify(meta));
